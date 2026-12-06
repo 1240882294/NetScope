@@ -100,8 +100,8 @@ export interface StatsSnapshot {
     cpuPercent: number | null;
     memoryPercent: number | null;
   };
-  /** 数据源固定为 iKuai 真实数据（系统已移除模拟模式） */
-  mode: "ikuai";
+  /** 数据源：ikuai 真实 / mock 模拟 / unknown 未就绪 */
+  mode: "ikuai" | "mock" | "unknown";
   uptime: number;
 }
 

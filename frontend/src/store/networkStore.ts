@@ -23,7 +23,7 @@ interface NetworkState {
   // ---- 数据链路
   connState: ConnectionState;
   apiError: boolean;
-  mode: "ikuai";
+  mode: "ikuai" | "mock" | "unknown";
   serverTime: number;
   serverOffset: number; // server_time - client_time，用于对齐时间戳
   lastSeq: number;

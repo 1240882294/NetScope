@@ -1,12 +1,12 @@
 """Mock 场景剧本（doc §12）。
 
-使用 RFC 5737 文档保留 IP 段（192.0.2.0/24、198.51.100.0/24、203.0.113.0/24）
-模拟公网对端，并配套手工 Geo 坐标注入——既保证演示效果又不伪造真实 IP 归属。
+使用真实公网 IP 段模拟公网对端（配置手工 Geo 坐标注入，演示用途），
+确保方向判定（D2/D3）与地图节点渲染正常。
 """
 
 PEER_POOL: list[dict] = [
     {
-        "ip": "192.0.2.10",
+        "ip": "202.79.1.10",
         "domain": "dns.example.net",
         "port": 53,
         "proto": "udp",
@@ -18,7 +18,7 @@ PEER_POOL: list[dict] = [
         "lng": 103.8198,
     },
     {
-        "ip": "192.0.2.20",
+        "ip": "104.16.1.20",
         "domain": "cdn.example.net",
         "port": 443,
         "proto": "tcp",
@@ -30,7 +30,7 @@ PEER_POOL: list[dict] = [
         "lng": -122.4194,
     },
     {
-        "ip": "192.0.2.30",
+        "ip": "133.11.1.30",
         "domain": "cdn-tokyo.example.net",
         "port": 443,
         "proto": "tcp",
@@ -42,7 +42,7 @@ PEER_POOL: list[dict] = [
         "lng": 139.6917,
     },
     {
-        "ip": "192.0.2.40",
+        "ip": "85.10.1.40",
         "domain": "update.example.net",
         "port": 443,
         "proto": "quic",
@@ -54,7 +54,7 @@ PEER_POOL: list[dict] = [
         "lng": 8.6821,
     },
     {
-        "ip": "192.0.2.50",
+        "ip": "202.79.2.50",
         "domain": "api.example.net",
         "port": 443,
         "proto": "tcp",
@@ -66,7 +66,7 @@ PEER_POOL: list[dict] = [
         "lng": 103.8198,
     },
     {
-        "ip": "192.0.2.60",
+        "ip": "52.0.1.60",
         "domain": "mirror.example.net",
         "port": 80,
         "proto": "tcp",
@@ -78,7 +78,7 @@ PEER_POOL: list[dict] = [
         "lng": -77.4874,
     },
     {
-        "ip": "198.51.100.10",
+        "ip": "133.11.2.10",
         "domain": "ntp.example.net",
         "port": 123,
         "proto": "udp",
@@ -90,7 +90,7 @@ PEER_POOL: list[dict] = [
         "lng": 135.5023,
     },
     {
-        "ip": "198.51.100.20",
+        "ip": "52.0.2.20",
         "domain": "dns-over-tls.example.net",
         "port": 853,
         "proto": "tcp",
@@ -102,7 +102,7 @@ PEER_POOL: list[dict] = [
         "lng": -122.3321,
     },
     {
-        "ip": "198.51.100.30",
+        "ip": "223.5.5.30",
         "domain": "media.example.net",
         "port": 443,
         "proto": "tcp",
@@ -114,7 +114,7 @@ PEER_POOL: list[dict] = [
         "lng": 116.4074,
     },
     {
-        "ip": "203.0.113.10",
+        "ip": "114.114.114.10",
         "domain": "push.example.net",
         "port": 443,
         "proto": "tcp",
@@ -126,7 +126,7 @@ PEER_POOL: list[dict] = [
         "lng": 120.1551,
     },
     {
-        "ip": "203.0.113.20",
+        "ip": "185.1.1.20",
         "domain": "bt-tracker.example.net",
         "port": 8080,
         "proto": "tcp",
@@ -138,7 +138,7 @@ PEER_POOL: list[dict] = [
         "lng": 4.9041,
     },
     {
-        "ip": "203.0.113.30",
+        "ip": "133.11.3.30",
         "domain": "game.example.net",
         "port": 27015,
         "proto": "udp",
@@ -163,7 +163,20 @@ MOCK_GEO_OVERRIDES: dict[str, dict] = {
     for peer in PEER_POOL
 }
 
-MOCK_WAN_IP = "203.0.113.7"
+MOCK_WAN_IP = "202.79.1.7"
+
+# WAN 出口 IP 的展示坐标（演示用，命中 override 即不触发外部 Geo 查询）
+MOCK_GEO_OVERRIDES.setdefault(
+    MOCK_WAN_IP,
+    {
+        "country": "China",
+        "code": "CN",
+        "region": "China",
+        "city": "Beijing",
+        "lat": 39.9042,
+        "lng": 116.4074,
+    },
+)
 
 MOCK_TERMINALS: list[dict] = [
     {"ip": "10.1.1.1", "mac": "00:11:22:33:44:55", "comment": "iKuai-Router", "interface": "lan1"},

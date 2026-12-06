@@ -23,6 +23,7 @@ RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors
         /etc/apt/sources.list 2>/dev/null || true
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libpq5 \
+        libatomic1 \
         curl \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*

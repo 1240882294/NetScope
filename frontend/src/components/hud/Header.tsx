@@ -11,6 +11,12 @@ export function Header() {
   const [now, setNow] = useState<Date | null>(null);
   const connState = useNetworkStore((s) => s.connState);
   const apiError = useNetworkStore((s) => s.apiError);
+  const mode = useNetworkStore((s) => s.mode);
+  const isMock = mode === "mock";
+  const sourceLabel = isMock ? "数据源 · 模拟" : "数据源 · iKuai";
+  const linkLabel = isMock
+    ? "Mock 模拟数据 · 演示模式"
+    : "iKuai 路由器直连 · 真实数据";
 
   useEffect(() => {
     setNow(new Date());
@@ -38,7 +44,7 @@ export function Header() {
         <StatusIndicator color={cyber.mint} label="系统在线" />
         <StatusIndicator
           color={apiError ? cyber.red : cyber.textDim}
-          label={apiError ? "API 连接错误" : "数据源 · iKuai"}
+          label={apiError ? "API 连接错误" : sourceLabel}
           pulse={!!apiError}
           size="sm"
         />
@@ -77,7 +83,7 @@ export function Header() {
           label={`数据链路 · ${streamLabel}`}
         />
         <span className="font-mono text-[10px] tracking-[0.22em] text-slate-600">
-          iKuai 路由器直连 · 真实数据
+          {linkLabel}
         </span>
       </div>
 

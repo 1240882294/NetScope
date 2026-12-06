@@ -123,7 +123,7 @@ function adaptStats(raw: RawStatsResponse): StatsSnapshot {
           ? raw.system.memory_percent
           : null,
     },
-    mode: "ikuai",
+    mode: raw.mode === "mock" || raw.mode === "unknown" ? raw.mode : "ikuai",
     uptime: raw.uptime ?? 0,
   };
 }

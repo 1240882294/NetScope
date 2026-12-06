@@ -107,6 +107,30 @@ class MockSource:
     def get_wan_ip(self) -> str | None:
         return MOCK_WAN_IP
 
+    def get_iface_info(self) -> dict:
+        """模拟 monitor_iface 原始响应：WAN 带宽 / WAN IP / 线路质量。
+
+        结构与 IKuaiGateway.get_iface_info 同构，供 parse_iface_info /
+        parse_lan_ip 正常解析，避免 collector 的 iface 任务报错。
+        """
+        up = self._rng.uniform(1e5, 6e5)       # B/s 上传
+        down = self._rng.uniform(5e5, 3e6)     # B/s 下载
+        return {
+            "iface_stream": [
+                {"interface": "wan1", "upload": round(up, 2), "download": round(down, 2)}
+            ],
+            "snapshoot_wan": [
+                {"interface": "wan1", "ip_addr": MOCK_WAN_IP, "internet": 1}
+            ],
+            "snapshoot_lan": [{"ip_addr": "10.1.1.1"}],
+            "wans_stat_history": [
+                {
+                    "avg_rtt": round(self._rng.uniform(8, 35), 1),
+                    "drop_rate": round(self._rng.uniform(0, 0.01), 4),
+                }
+            ],
+        }
+
     # ------------------------------------------------------------ 内部
 
     def _spawn(self, terminal_ip: str) -> None:

@@ -50,6 +50,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # 端口 8000 就绪即代表 migrate + collectstatic 已完成（command 为顺序执行）
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket,sys; s=socket.socket(); s.settimeout(3); sys.exit(0 if s.connect_ex(('127.0.0.1',8000))==0 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
     networks:
       - netscope
 
@@ -71,6 +78,8 @@ services:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      backend:
         condition: service_healthy
     networks:
       - netscope

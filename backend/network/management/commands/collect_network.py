@@ -52,6 +52,9 @@ class Command(BaseCommand):
 
     async def _run_with_stop(self, runtime, stop) -> None:
         configure_logging(getattr(settings, "LOG_LEVEL", "INFO"))
+        # 独立进程模式不会走 runtime.run()，需在此显式写入 mode（否则前端读到 unknown）
+        mode = "mock" if getattr(settings, "DATA_SOURCE", "ikuai") == "mock" else "ikuai"
+        runtime.status.ensure_started(mode)
         self.stdout.write(self.style.SUCCESS("collector 启动"))
 
         # 复用 runtime 已注册的任务，把停止信号注入调度器

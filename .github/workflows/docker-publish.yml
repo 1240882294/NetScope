@@ -8,6 +8,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "sdk/**"
+      - "nginx.conf"
       - "Dockerfile.*"
       - ".github/workflows/docker-publish.yml"
   workflow_dispatch:
@@ -16,6 +17,7 @@ env:
   REGISTRY: ghcr.io
   IMAGE_BACKEND: ghcr.io/1240882294/netscope-backend
   IMAGE_FRONTEND: ghcr.io/1240882294/netscope-frontend
+  IMAGE_GATEWAY: ghcr.io/1240882294/netscope-gateway
 
 jobs:
   build-and-push:
@@ -37,6 +39,16 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push gateway (nginx, config baked in)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.gateway
+          push: true
+          tags: ${{ env.IMAGE_GATEWAY }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Build & push backend
         uses: docker/build-push-action@v6

@@ -124,8 +124,11 @@ NetScope/
 - 📖 [backend/README.md](backend/README.md) — 后端快速开始、API 一览、配置项
 - 📖 [doc/backend-design.md](doc/backend-design.md) — 后端架构设计文档（20 章全量）
 - 📖 [sdk/README.md](sdk/README.md) — iKuai SDK 使用手册
+- 📖 [DEPLOY-NAS.md](DEPLOY-NAS.md) — Docker 部署指南（含绿联 NAS 专用配置）
 
 ## 🚀 快速开始
+
+> **想用 Docker 一键部署？** 跳过下面的本地开发步骤，直接看 [DEPLOY-NAS.md](DEPLOY-NAS.md)。
 
 ### 环境要求
 

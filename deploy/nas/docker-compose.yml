@@ -1,0 +1,149 @@
+# =====================================================================
+# NetScope · 绿联云 NAS 部署（UGOS Pro / x86-64，适配 4600 Pro）
+#
+#   项目目录 : /volume1/docker/netscope
+#   访问地址 : http://<NAS 局域网 IP>:8089
+#   数据目录 : ./data/{db,redis,static}（首次启动自动创建）
+#
+# 只需本文件。nginx 配置已内置在 netscope-gateway 镜像中，
+# 不需要 nginx.conf，也不需要 .env（变量均带默认值）。
+# =====================================================================
+
+name: netscope
+
+# --- backend / collector 共用的应用配置 ---
+x-app-env: &app-env
+  DJANGO_SETTINGS_MODULE: config.settings.prod
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-8eb7cd7b996aaa080bb117fb75c7ac1e9425951a9b63f11af789f1efc72ebfa2}
+  DJANGO_DEBUG: "0"
+  DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+  DJANGO_CORS_ORIGINS: ${DJANGO_CORS_ORIGINS:-http://localhost:8089}
+  DATABASE_URL: postgres://netscope:${POSTGRES_PASSWORD:-346e3b506b0fc7f9bba84bff}@db:5432/netscope
+  REDIS_URL: redis://redis:6379/0
+  DATA_SOURCE: ${DATA_SOURCE:-mock}          # 无爱快路由时使用模拟数据
+  MOCK_SCENARIO: ${MOCK_SCENARIO:-mixed}
+  RUN_COLLECTOR_IN_PROCESS: "0"
+  GEO_API_ENABLED: ${GEO_API_ENABLED:-1}
+  PACKET_BUFFER_MAX: ${PACKET_BUFFER_MAX:-5000}   # 内存吃紧可下调至 2000
+  STATS_WINDOWS: "${STATS_WINDOWS:-5,30,60,300,900,3600}"
+  BROADCAST_INTERVAL_MS: ${BROADCAST_INTERVAL_MS:-400}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  TZ: ${TZ:-Asia/Shanghai}
+
+# --- 日志轮转，避免写满 NAS 磁盘 ---
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+
+  # 反向代理：唯一对外入口，配置内置在镜像里
+  nginx:
+    image: ghcr.io/1240882294/netscope-gateway:latest
+    container_name: netscope-nginx
+    restart: unless-stopped
+    ports:
+      - "8089:80"                  # 对外端口，冲突时改冒号左侧
+    depends_on:
+      - backend
+      - frontend
+    logging: *default-logging
+    networks: [netscope]
+
+  # 后端：Django + Daphne(ASGI)，启动前自动建表、收静态文件
+  backend:
+    image: ghcr.io/1240882294/netscope-backend:latest
+    container_name: netscope-backend
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             daphne -b 0.0.0.0 -p 8000 config.asgi:application"
+    volumes:
+      - /volume1/docker/netscope/data/static:/app/backend/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # 8000 可连通 = 建表完成，作为 collector 的启动条件
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket,sys; s=socket.socket(); s.settimeout(3); sys.exit(0 if s.connect_ex(('127.0.0.1',8000))==0 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    logging: *default-logging
+    networks: [netscope]
+
+  # 采集器：独立进程，按 DATA_SOURCE 产生流量数据
+  collector:
+    image: ghcr.io/1240882294/netscope-backend:latest
+    container_name: netscope-collector
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+    command: python manage.py collect_network
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy     # 等建表完成，避免表不存在告警
+    logging: *default-logging
+    networks: [netscope]
+
+  # 前端：Next.js 生产模式（standalone）
+  frontend:
+    image: ghcr.io/1240882294/netscope-frontend:latest
+    container_name: netscope-frontend
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    logging: *default-logging
+    networks: [netscope]
+
+  # Redis：实时数据缓冲 + 缓存
+  redis:
+    image: redis:7-alpine
+    container_name: netscope-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - /volume1/docker/netscope/data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging: *default-logging
+    networks: [netscope]
+
+  # PostgreSQL：快照 / 审计 / 事件持久化
+  db:
+    image: postgres:15-alpine
+    container_name: netscope-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: netscope
+      POSTGRES_USER: netscope
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-346e3b506b0fc7f9bba84bff}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - /volume1/docker/netscope/data/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netscope -d netscope"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging: *default-logging
+    networks: [netscope]
+
+networks:
+  netscope:
+    driver: bridge

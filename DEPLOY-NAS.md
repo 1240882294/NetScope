@@ -76,6 +76,8 @@ compose 中的镜像来自你的 GitHub 镜像空间（GHCR）：
 
 > 如果 NAS 拉取 ghcr.io 镜像失败（网络原因），可将镜像 pull 到本地后导入，或改用 Registry 镜像加速。
 
+镜像由仓库内的 **GitHub Actions**（`.github/workflows/docker-publish.yml`）自动构建：每次推送 `backend/`、`frontend/` 或 `Dockerfile.*` 的改动，都会在 GitHub 云端重新构建并推送 `latest` 到 GHCR。你也可以在仓库 **Actions** 页面手动点 **Run workflow** 触发重建。
+
 ---
 
 ## 四、常用运维命令

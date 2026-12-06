@@ -1,0 +1,128 @@
+# =====================================================================
+# NetScope Docker Compose —— 绿联 NAS 4600 Pro (x86-64, 8GB) 部署版
+# 镜像来源：ghcr.io/1240882294/netscope-backend / netscope-frontend
+# 访问地址：http://<NAS IP>:8080
+#
+# 使用步骤：
+#   1. 首次运行：cp .env.example .env 并按需修改（见文件内注释）
+#   2. 启动：docker compose up -d
+#   3. 打开 http://<NAS IP>:8080
+# =====================================================================
+
+services:
+  # ---------- 反向代理（统一入口 8080）----------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: netscope-nginx
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - netscope
+
+  # ---------- 后端 Web（Django + Daphne + Channels）----------
+  backend:
+    image: ghcr.io/1240882294/netscope-backend:latest
+    container_name: netscope-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      # prod 要求强密钥与放行 Host，从 .env 读取；此处给内网默认值
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?请在 .env 设置 DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "0"
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+      DJANGO_CORS_ORIGINS: ${DJANGO_CORS_ORIGINS:-http://localhost:8080}
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             daphne -b 0.0.0.0 -p 8000 config.asgi:application"
+    volumes:
+      - static_data:/app/backend/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - netscope
+
+  # ---------- 采集器（独立进程，mock 数据源）----------
+  collector:
+    image: ghcr.io/1240882294/netscope-backend:latest
+    container_name: netscope-collector
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?请在 .env 设置 DJANGO_SECRET_KEY}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+      DATA_SOURCE: mock
+      RUN_COLLECTOR_IN_PROCESS: "0"
+    command: python manage.py collect_network
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - netscope
+
+  # ---------- 前端（Next.js）----------
+  frontend:
+    image: ghcr.io/1240882294/netscope-frontend:latest
+    container_name: netscope-frontend
+    restart: unless-stopped
+    networks:
+      - netscope
+
+  # ---------- Redis（实时层 / Channel Layer / Geo 缓存）----------
+  redis:
+    image: redis:7-alpine
+    container_name: netscope-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - netscope
+
+  # ---------- PostgreSQL（快照 / 审计 / 事件）----------
+  db:
+    image: postgres:15-alpine
+    container_name: netscope-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: netscope
+      POSTGRES_USER: netscope
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-netscope}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netscope -d netscope"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - netscope
+
+volumes:
+  db_data:
+  redis_data:
+  static_data:
+
+networks:
+  netscope:
+    driver: bridge

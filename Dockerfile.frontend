@@ -1,0 +1,34 @@
+# =====================================================================
+# NetScope 前端镜像（Next.js 15 + React 19）
+# 构建上下文：仓库根目录
+#   docker build -f Dockerfile.frontend -t ghcr.io/1240882294/netscope-frontend:latest .
+#
+# 关键点 1：NEXT_PUBLIC_API_URL 构建时固化为空，前端请求 "/api/xxx"
+#           走相对路径，由 nginx 同源代理到后端，与 NAS 的 IP 完全解耦。
+# 关键点 2：Next.js standalone 输出，仅打包必要文件，镜像体积小。
+# 关键点 3：deps 与 build 合并为单层，规避 vfs 驱动下 node_modules 多次复制。
+# =====================================================================
+
+FROM node:20-slim AS builder
+WORKDIR /app
+ENV NEXT_PUBLIC_API_URL="" \
+    NEXT_TELEMETRY_DISABLED=1
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm config set registry https://registry.npmmirror.com && npm ci
+COPY frontend/ ./
+RUN sed -i 's/reactStrictMode: true,/reactStrictMode: true, output: "standalone",/' next.config.ts \
+    && npm run build
+
+FROM node:20-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
+    PORT=3000 \
+    TZ=Asia/Shanghai
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+
+EXPOSE 3000
+CMD ["node", "server.js"]

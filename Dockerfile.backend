@@ -1,0 +1,47 @@
+# =====================================================================
+# NetScope 后端镜像（Django + Daphne + Channels）
+# 构建上下文：仓库根目录
+#   docker build -f Dockerfile.backend -t ghcr.io/1240882294/netscope-backend:latest .
+# 运行：容器内部同时只跑一个角色，由 compose 的 command 决定
+#   - web       : daphne -b 0.0.0.0 -p 8000 config.asgi:application
+#   - collector : python manage.py collect_network
+# =====================================================================
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    TZ=Asia/Shanghai
+
+WORKDIR /app
+
+# 系统依赖：PostgreSQL 客户端库
+# 替换为阿里云 Debian 源（国内网络下 deb.debian.org 常超时）
+RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' \
+        /etc/apt/sources.list.d/debian.sources 2>/dev/null || \
+    sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' \
+        /etc/apt/sources.list 2>/dev/null || true
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libpq5 \
+        curl \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# 先装依赖（利用构建缓存）
+# 使用阿里云 PyPI 镜像（国内网络下 pypi.org 常超时）
+COPY backend/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir \
+        -i https://mirrors.aliyun.com/pypi/simple/ \
+        --trusted-host mirrors.aliyun.com \
+        -r /app/requirements.txt
+
+# 复制后端源码 + 根目录 sdk（sdk_loader 通过 parents[3]/sdk 定位）
+COPY backend/ /app/backend/
+COPY sdk/ /app/sdk/
+
+WORKDIR /app/backend
+
+# 默认以 Web 角色启动；collector 角色由 compose 覆盖 command
+EXPOSE 8000
+
+CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "config.asgi:application"]
